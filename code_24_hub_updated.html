@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verification Hub</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0f172a;
+      --primary-hover: #1e293b;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --error-bg: #fef2f2;
+      --error-text: #b91c1c;
+      --badge-bg: #dcfce7;
+      --badge-text: #166534;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .hidden { display: none !important; }
+
+    /* Auth Page */
+    .auth-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+    }
+    .auth-card h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+    .subtitle { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 4px;
+      margin-bottom: 20px;
+    }
+    .tab {
+      border: none;
+      background: transparent;
+      padding: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+    label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+    .field { margin-bottom: 14px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      color: var(--text);
+      outline: none;
+    }
+    input:focus { border-color: #3b82f6; }
+    button.submit {
+      width: 100%;
+      padding: 11px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    button.submit:hover { background: var(--primary-hover); }
+    button.submit:disabled { opacity: 0.6; cursor: not-allowed; }
+    .alert {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      background: var(--error-bg);
+      color: var(--error-text);
+    }
+
+    /* Dashboard Page */
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand { font-size: 18px; font-weight: 700; }
+    .header-actions { display: flex; align-items: center; gap: 12px; }
+    .user-chip { font-size: 14px; color: var(--muted); }
+    button.action-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+    }
+    button.action-btn:hover { background: #f8fafc; }
+    button.danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+    button.danger:hover { background: var(--danger-hover); }
+    button.danger:disabled { opacity: 0.6; cursor: not-allowed; }
+    main {
+      max-width: 820px;
+      margin: 32px auto;
+      padding: 0 20px;
+      display: grid;
+      gap: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .card h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+    }
+    .meta-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .meta-value { font-size: 15px; font-weight: 600; }
+    .code-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+    }
+    .link-list { display: grid; gap: 10px; }
+    .link-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .link-app { font-weight: 600; font-size: 14px; text-transform: capitalize; }
+    .link-sub { font-size: 13px; color: var(--muted); }
+    .empty { color: var(--muted); font-size: 14px; margin: 0; }
+    .danger-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .danger-text { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+  </style>
+</head>
+<body>
+  <!-- PAGE 1: SIGN IN / CREATE ACCOUNT -->
+  <section id="authPage" class="auth-wrapper">
+    <div class="auth-card">
+      <h1>Verification Hub</h1>
+      <p class="subtitle">Sign in to manage your linked accounts.</p>
+
+      <div class="tabs">
+        <button type="button" id="loginTab" class="tab active">Sign In</button>
+        <button type="button" id="registerTab" class="tab">Create Account</button>
+      </div>
+
+      <div id="alertBox" class="alert hidden"></div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginUsername">Username</label>
+          <input id="loginUsername" type="text" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" id="loginBtn" class="submit">Sign In</button>
+      </form>
+
+      <form id="registerForm" class="hidden">
+        <div class="field">
+          <label for="regName">Full Name</label>
+          <input id="regName" type="text" required />
+        </div>
+        <div class="field">
+          <label for="regUsername">Username</label>
+          <input id="regUsername" type="text" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="regPassword">Password</label>
+          <input id="regPassword" type="password" autocomplete="new-password" required />
+        </div>
+        <button type="submit" id="registerBtn" class="submit">Create Account</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- PAGE 2: DASHBOARD -->
+  <section id="dashboardPage" class="hidden">
+    <header>
+      <div class="brand">Verification Hub</div>
+      <div class="header-actions">
+        <span id="headerUser" class="user-chip"></span>
+        <button id="signOutBtn" type="button" class="action-btn">Sign Out</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="card">
+        <h2>Account Overview</h2>
+        <div class="meta-grid">
+          <div>
+            <div class="meta-label">Username</div>
+            <div id="userVal" class="meta-value">—</div>
+          </div>
+          <div>
+            <div class="meta-label">Verification Number</div>
+            <div id="codeVal" class="meta-value code-value">—</div>
+          </div>
+          <div>
+            <div class="meta-label">Status</div>
+            <div><span class="badge">Active</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Linked Accounts</h2>
+        <div id="linksContainer">
+          <p class="empty">Loading linked accounts...</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="danger-row">
+          <div>
+            <h2 style="margin:0;">Delete Hub Account</h2>
+            <p class="danger-text">Removes your Hub account and automatically unlinks connected apps.</p>
+          </div>
+          <button id="deleteAccountBtn" type="button" class="action-btn danger">Delete Account</button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script>
+    const API_BASE = 'https://verification-hub-worker.verifhub.workers.dev';
+    const SESSION_KEY = 'verif_hub_session';
+
+    const HUB_CODES = {
+      CREDENTIAL_CHECK: '469',     // ChatAndroid -> Hub
+      CREDENTIAL_APPROVED: '02',   // Hub -> ChatAndroid
+      CREDENTIAL_DENIED: '00',     // Hub -> ChatAndroid
+      VERIFY_REQUEST: '902',       // ChatAndroid -> Hub
+      SUCCESS_REQUEST: '236',      // ChatAndroid -> Hub
+      ACCOUNT_DELETED: '862',      // Hub -> ChatAndroid
+      ACCOUNT_LINK_SUCCESS: '936'  // Hub -> ChatAndroid
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const activeIds = new Set();
+    let currentSession = null;
+    let pollTimer = null;
+
+    function generateVerificationNumber() {
+      const array = new Uint32Array(1);
+      crypto.getRandomValues(array);
+      return String(100000 + (array[0] % 900000));
+    }
+
+    function showError(msg) {
+      const box = $('alertBox');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function clearError() {
+      const box = $('alertBox');
+      box.textContent = '';
+      box.classList.add('hidden');
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    async function sendSignal(Direction, code, hubUser, appUser, appName, payload) {
+      return api('/signal/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          Direction,
+          code: String(code),
+          hub_user: String(hubUser || '').trim().toLowerCase(),
+          app_user: String(appUser || '').trim().toLowerCase(),
+          app_name: String(appName || 'chatandroid').trim().toLowerCase(),
+          payload: typeof payload === 'string' ? payload : JSON.stringify(payload || {}),
+          created_at: new Date().toISOString(),
+        }),
+      });
+    }
+
+    async function sendHubToAndroid(code, hubUser, appUser, appName, payload) {
+      return sendSignal(
+        'hub_to_chatandroid',
+        String(code),
+        hubUser,
+        appUser,
+        appName || 'chatandroid',
+        {
+          protocolCode: String(code),
+          ...(payload || {})
+        }
+      );
+    }
+
+    async function ackSignal(id) {
+      return api('/signal/ack', {
+        method: 'POST',
+        body: JSON.stringify({ ID: Number(id) }),
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]
+      ));
+    }
+
+    function parsePayload(raw) {
+      if (!raw) return {};
+      if (typeof raw === 'object') return raw;
+      try { return JSON.parse(raw); } catch { return {}; }
+    }
+
+    async function loadLinks() {
+      if (!currentSession?.accountId) return [];
+      try {
+        const data = await api(`/accounts/${encodeURIComponent(currentSession.accountId)}/links`);
+        const links = data.links || [];
+        const container = $('linksContainer');
+
+        if (!links.length) {
+          container.innerHTML = '<p class="empty">No apps linked yet.</p>';
+          return links;
+        }
+
+        container.innerHTML = `<div class="link-list">${links.map((l) => `
+          <div class="link-item">
+            <div>
+              <div class="link-app">${escapeHtml(l.app_name || 'App')}</div>
+              <div class="link-sub">${escapeHtml(l.verified_label || l.verified_account_id)}</div>
+            </div>
+            <span class="badge">Linked</span>
+          </div>
+        `).join('')}</div>`;
+        return links;
+      } catch {
+        $('linksContainer').innerHTML = '<p class="empty">Unable to load linked accounts.</p>';
+        return [];
+      }
+    }
+
+
+    async function checkCredentialsMatch(hubUser, providedNumber) {
+      const cleanUser = String(hubUser || '').trim().toLowerCase();
+      const cleanNum = String(providedNumber || '').trim();
+      if (!cleanUser || !cleanNum) return false;
+
+      if (
+        currentSession &&
+        String(currentSession.username || '').trim().toLowerCase() === cleanUser &&
+        currentSession.verificationNumber &&
+        String(currentSession.verificationNumber).trim() === cleanNum
+      ) {
+        return true;
+      }
+
+      try {
+        const verifyRes = await api('/verify-code', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: cleanUser,
+            verificationNumber: cleanNum,
+          }),
+        });
+        if (typeof verifyRes.matched === 'boolean') return verifyRes.matched;
+        if (typeof verifyRes.valid === 'boolean') return verifyRes.valid;
+        if (typeof verifyRes.ok === 'boolean' && verifyRes.ok && !verifyRes.error) return true;
+      } catch {
+        // Fallback below
+      }
+
+      try {
+        const lookupRes = await api(`/accounts/by-username/${encodeURIComponent(cleanUser)}`);
+        const expectedCode = String(
+          lookupRes.verificationNumber ||
+          lookupRes.verification_number ||
+          lookupRes.account?.verificationNumber ||
+          lookupRes.account?.verification_number ||
+          ''
+        ).trim();
+        return Boolean(expectedCode && expectedCode === cleanNum);
+      } catch {
+        return false;
+      }
+    }
+
+    async function handleIncomingSignal(sig) {
+      const id = sig.ID ?? sig.id;
+      if (id == null || activeIds.has(id)) return;
+      activeIds.add(id);
+
+      try {
+        const code = String(sig.code || '').trim();
+        const hubUser = String(sig.hub_user || payload.hubUsername || payload.hubUser || '').trim().toLowerCase();
+        const appUser = String(sig.app_user || payload.appUser || '').trim().toLowerCase();
+        const appName = String(sig.app_name || 'chatandroid').trim().toLowerCase();
+        const payload = parsePayload(sig.payload);
+
+        if (code === HUB_CODES.CREDENTIAL_CHECK) {
+          const providedNumber = String(
+            payload.verificationNumber || payload.verification_number || payload.code || ''
+          ).trim();
+          const matched = await checkCredentialsMatch(hubUser, providedNumber);
+          const responseCode = matched ? HUB_CODES.CREDENTIAL_APPROVED : HUB_CODES.CREDENTIAL_DENIED;
+
+          await sendHubToAndroid(responseCode, hubUser, appUser, appName, {
+            matched: matched,
+            responseCode: responseCode,
+            checkedCode: HUB_CODES.CREDENTIAL_CHECK,
+            appUser: appUser,
+            hubUser: hubUser,
+            refId: id,
+          });
+
+          if (matched && appUser && currentSession?.accountId && (!hubUser || hubUser === currentSession.username.toLowerCase())) {
+            await api('/verify-and-link', {
+              method: 'POST',
+              body: JSON.stringify({
+                hubAccountId: currentSession.accountId,
+                appName,
+                verifiedAccountId: appUser,
+                verifiedLabel: payload.name || payload.label || appUser,
+              }),
+            }).catch(() => {});
+          }
+
+          await ackSignal(id);
+          if (currentSession) await loadLinks();
+          return;
+        }
+
+        if (!currentSession) {
+          activeIds.delete(id);
+          return;
+        }
+
+        if (hubUser && hubUser !== currentSession.username.toLowerCase()) {
+          return;
+        }
+
+        if (code === '452' || code === HUB_CODES.VERIFY_REQUEST) {
+          const incomingCode = String(payload.verificationNumber || payload.code || '').trim();
+          let approved = false;
+
+          if (incomingCode && currentSession.verificationNumber) {
+            approved = String(currentSession.verificationNumber).trim() === incomingCode;
+          }
+
+          if (!approved && incomingCode) {
+            try {
+              const verifyRes = await api('/verify-code', {
+                method: 'POST',
+                body: JSON.stringify({
+                  username: currentSession.username,
+                  verificationNumber: incomingCode,
+                }),
+              });
+              approved = Boolean(verifyRes.matched);
+            } catch {
+              approved = false;
+            }
+          }
+
+          if (approved && appUser) {
+            await api('/verify-and-link', {
+              method: 'POST',
+              body: JSON.stringify({
+                hubAccountId: currentSession.accountId,
+                appName,
+                verifiedAccountId: appUser,
+                verifiedLabel: payload.label || appUser,
+              }),
+            }).catch(() => {});
+          }
+
+          if (code === '452') {
+            await sendSignal('hub_to_chatandroid', '903', currentSession.username, appUser, appName, {
+              approved,
+              hubAccountId: currentSession.accountId,
+              refId: id,
+            });
+          }
+
+          if (approved) {
+            await sendHubToAndroid(HUB_CODES.ACCOUNT_LINK_SUCCESS, currentSession.username, appUser, appName, {
+              approved: true,
+              hubAccountId: currentSession.accountId,
+              refId: id,
+            });
+          }
+
+          await ackSignal(id);
+          await loadLinks();
+        } else if (code === HUB_CODES.SUCCESS_REQUEST) {
+          await ackSignal(id);
+          await loadLinks();
+        } else if (code === '728' || code === HUB_CODES.ACCOUNT_DELETED) {
+          await ackSignal(id);
+          await loadLinks();
+        }
+      } finally {
+        activeIds.delete(id);
+      }
+    }
+
+    async function pollSignals() {
+      try {
+        const data = await api('/signal/poll?direction=chatandroid_to_hub&app_name=chatandroid');
+        const signals = Array.isArray(data.signals) ? data.signals : [];
+        for (const sig of signals) {
+          await handleIncomingSignal(sig);
+        }
+      } catch {
+        // Silent retry on next tick
+      }
+    }
+
+    function startBackgroundPolling() {
+      clearInterval(pollTimer);
+      pollSignals();
+      pollTimer = setInterval(pollSignals, 2000);
+    }
+
+    // Start Hub verifier polling on load so credential checks (code 469) are answered immediately
+    startBackgroundPolling();
+
+    function stopBackgroundPolling() {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+
+    function openDashboard(sessionData) {
+      currentSession = sessionData;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
+      $('headerUser').textContent = `@${sessionData.username}`;
+      $('userVal').textContent = sessionData.username;
+      $('codeVal').textContent = sessionData.verificationNumber || '—';
+
+      $('authPage').classList.add('hidden');
+      $('dashboardPage').classList.remove('hidden');
+
+      loadLinks();
+      startBackgroundPolling();
+    }
+
+    function openAuth() {
+      stopBackgroundPolling();
+      currentSession = null;
+      localStorage.removeItem(SESSION_KEY);
+      clearError();
+
+      $('dashboardPage').classList.add('hidden');
+      $('authPage').classList.remove('hidden');
+    }
+
+    // Tab switching
+    $('loginTab').addEventListener('click', () => {
+      clearError();
+      $('loginTab').classList.add('active');
+      $('registerTab').classList.remove('active');
+      $('loginForm').classList.remove('hidden');
+      $('registerForm').classList.add('hidden');
+    });
+
+    $('registerTab').addEventListener('click', () => {
+      clearError();
+      $('registerTab').classList.add('active');
+      $('loginTab').classList.remove('active');
+      $('registerForm').classList.remove('hidden');
+      $('loginForm').classList.add('hidden');
+    });
+
+    // Sign in
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearError();
+      $('loginBtn').disabled = true;
+
+      try {
+        const res = await api('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: $('loginUsername').value.trim(),
+            password: $('loginPassword').value,
+          }),
+        });
+        if (!res.ok) throw new Error(res.error || 'Invalid username or password.');
+
+        openDashboard({
+          accountId: res.accountId,
+          username: res.username,
+          verificationNumber: res.verificationNumber,
+          sessionToken: res.sessionToken,
+        });
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        $('loginBtn').disabled = false;
+      }
+    });
+
+    // Create account with auto-assigned random verification number
+    $('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearError();
+      $('registerBtn').disabled = true;
+
+      try {
+        const assignedCode = generateVerificationNumber();
+        const res = await api('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: $('regName').value.trim(),
+            username: $('regUsername').value.trim(),
+            password: $('regPassword').value,
+            verificationNumber: assignedCode,
+          }),
+        });
+        if (!res.ok) throw new Error(res.error || 'Could not create account.');
+
+        openDashboard({
+          accountId: res.accountId,
+          username: res.username,
+          verificationNumber: res.verificationNumber || assignedCode,
+          sessionToken: null,
+        });
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        $('registerBtn').disabled = false;
+      }
+    });
+
+    // Sign out
+    $('signOutBtn').addEventListener('click', openAuth);
+
+    // Delete account + automatic 195 and 862 signals
+    $('deleteAccountBtn').addEventListener('click', async () => {
+      if (!currentSession) return;
+      const confirmed = confirm('Delete your Verification Hub account? This cannot be undone.');
+      if (!confirmed) return;
+
+      $('deleteAccountBtn').disabled = true;
+      try {
+        const links = await loadLinks();
+        await api(`/accounts/${encodeURIComponent(currentSession.accountId)}`, { method: 'DELETE' });
+
+        if (links.length) {
+          for (const link of links) {
+            await sendSignal(
+              'hub_to_chatandroid',
+              '195',
+              currentSession.username,
+              link.verified_account_id,
+              link.app_name || 'chatandroid',
+              { deletedAccountId: currentSession.accountId }
+            ).catch(() => {});
+            await sendHubToAndroid(
+              HUB_CODES.ACCOUNT_DELETED,
+              currentSession.username,
+              link.verified_account_id,
+              link.app_name || 'chatandroid',
+              { deletedAccountId: currentSession.accountId, action: 'hub_account_deleted' }
+            ).catch(() => {});
+          }
+        } else {
+          await sendSignal(
+            'hub_to_chatandroid',
+            '195',
+            currentSession.username,
+            '',
+            'chatandroid',
+            { deletedAccountId: currentSession.accountId }
+          ).catch(() => {});
+          await sendHubToAndroid(
+            HUB_CODES.ACCOUNT_DELETED,
+            currentSession.username,
+            '',
+            'chatandroid',
+            { deletedAccountId: currentSession.accountId, action: 'hub_account_deleted' }
+          ).catch(() => {});
+        }
+
+        openAuth();
+      } catch (err) {
+        alert(err.message || 'Could not delete account.');
+      } finally {
+        $('deleteAccountBtn').disabled = false;
+      }
+    });
+
+    // Restore saved session on load
+    const saved = localStorage.getItem(SESSION_KEY);
+    if (saved) {
+      try {
+        openDashboard(JSON.parse(saved));
+      } catch {
+        localStorage.removeItem(SESSION_KEY);
+      }
+    }
+  </script>
+</body>
+</html>
