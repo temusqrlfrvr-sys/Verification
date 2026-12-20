@@ -29,7 +29,6 @@
     }
     .hidden { display: none !important; }
 
-    /* Auth Page */
     .auth-wrapper {
       min-height: 100vh;
       display: flex;
@@ -106,7 +105,6 @@
       color: var(--error-text);
     }
 
-    /* Dashboard Page */
     header {
       background: var(--card);
       border-bottom: 1px solid var(--border);
@@ -191,7 +189,6 @@
   </style>
 </head>
 <body>
-  <!-- PAGE 1: SIGN IN / CREATE ACCOUNT -->
   <section id="authPage" class="auth-wrapper">
     <div class="auth-card">
       <h1>Verification Hub</h1>
@@ -234,7 +231,6 @@
     </div>
   </section>
 
-  <!-- PAGE 2: DASHBOARD -->
   <section id="dashboardPage" class="hidden">
     <header>
       <div class="brand">Verification Hub</div>
@@ -287,13 +283,22 @@
     const SESSION_KEY = 'verif_hub_session';
 
     const HUB_CODES = {
-      CREDENTIAL_CHECK: '469',     // ChatAndroid -> Hub
-      CREDENTIAL_APPROVED: '02',   // Hub -> ChatAndroid
-      CREDENTIAL_DENIED: '00',     // Hub -> ChatAndroid
-      VERIFY_REQUEST: '902',       // ChatAndroid -> Hub
-      SUCCESS_REQUEST: '236',      // ChatAndroid -> Hub
-      ACCOUNT_DELETED: '862',      // Hub -> ChatAndroid
-      ACCOUNT_LINK_SUCCESS: '936'  // Hub -> ChatAndroid
+      CREDENTIAL_CHECK: '982',
+      ACCOUNT_CREATE_LINK: '625',
+      CREATION_TRUE: '18',
+      CREATION_FALSE: '14',
+      LEGACY_CREDENTIAL_CHECK: '469',
+      LEGACY_VERIFY_REQUEST: '902',
+      LEGACY_SUCCESS_REQUEST: '236',
+      CALLANDROID_ACCOUNT_DELETED: '639',
+      ACCOUNT_DELETED: '827',
+      ACCOUNT_LINK_SUCCESS: '725',
+      CREDENTIALS_TRUE: '08',
+      CREDENTIALS_FALSE: '04',
+      LEGACY_CREDENTIAL_APPROVED: '02',
+      LEGACY_CREDENTIAL_DENIED: '00',
+      LEGACY_ACCOUNT_DELETED: '862',
+      LEGACY_ACCOUNT_LINK_SUCCESS: '936'
     };
 
     const $ = (id) => document.getElementById(id);
@@ -337,26 +342,71 @@
           code: String(code),
           hub_user: String(hubUser || '').trim().toLowerCase(),
           app_user: String(appUser || '').trim().toLowerCase(),
-          app_name: String(appName || 'chatandroid').trim().toLowerCase(),
+          app_name: String(appName || 'callandroid').trim().toLowerCase(),
           payload: typeof payload === 'string' ? payload : JSON.stringify(payload || {}),
           created_at: new Date().toISOString(),
         }),
       });
     }
 
-    async function sendHubToAndroid(code, hubUser, appUser, appName, payload) {
+    async function sendHubToCA(code, hubUser, appUser, appName, payload) {
       return sendSignal(
-        'hub_to_chatandroid',
+        'hub_to_callandroid',
         String(code),
         hubUser,
         appUser,
-        appName || 'chatandroid',
-        {
-          protocolCode: String(code),
-          ...(payload || {})
-        }
+        appName || 'callandroid',
+        { protocolCode: String(code), ...(payload || {}) }
       );
     }
+
+    const SUPPORTED_APPS = {
+      callandroid: {
+        toHubDirection: 'callandroid_to_hub',
+        fromHubDirection: 'hub_to_callandroid',
+        displayName: 'CallAndroid'
+      },
+      chatandroid: {
+        toHubDirection: 'chatandroid_to_hub',
+        fromHubDirection: 'hub_to_chatandroid',
+        displayName: 'ChatAndroid'
+      }
+    };
+
+    function normalizeAppName(rawApp, direction = '') {
+      const clean = String(rawApp || '').trim().toLowerCase();
+      if (clean === 'chatandroid' || clean.includes('chat')) return 'chatandroid';
+      if (clean === 'callandroid' || clean.includes('call')) return 'callandroid';
+      const dir = String(direction || '').trim().toLowerCase();
+      if (dir.includes('chatandroid')) return 'chatandroid';
+      return 'callandroid';
+    }
+
+    function getOutboundDirectionForApp(appName) {
+      const norm = normalizeAppName(appName);
+      return norm === 'chatandroid' ? 'hub_to_chatandroid' : 'hub_to_callandroid';
+    }
+
+    function formatAppDisplayName(appName) {
+      const norm = normalizeAppName(appName);
+      if (norm === 'chatandroid') return 'ChatAndroid';
+      if (norm === 'callandroid') return 'CallAndroid';
+      return String(appName || 'App').trim() || 'App';
+    }
+
+    async function sendHubToApp(appName, code, hubUser, appUser, payload) {
+      const normApp = normalizeAppName(appName);
+      const direction = getOutboundDirectionForApp(normApp);
+      return sendSignal(
+        direction,
+        String(code),
+        hubUser,
+        appUser,
+        normApp,
+        { protocolCode: String(code), appName: normApp, ...(payload || {}) }
+      );
+    }
+
 
     async function ackSignal(id) {
       return api('/signal/ack', {
@@ -377,11 +427,139 @@
       try { return JSON.parse(raw); } catch { return {}; }
     }
 
+    function getHubLocalDeletedSet(hubUser) {
+      const normHub = String(hubUser || '').trim().toLowerCase();
+      const key = `verif_hub_removed_links_${normHub || 'global'}`;
+      try {
+        const arr = JSON.parse(localStorage.getItem(key) || '[]');
+        return new Set(Array.isArray(arr) ? arr.map(x => String(x).trim().toLowerCase()).filter(Boolean) : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function addHubLocalDeletedTarget(hubUser, targetUsername) {
+      const normHub = String(hubUser || '').trim().toLowerCase();
+      const normTarget = String(targetUsername || '').trim().toLowerCase();
+      if (!normTarget) return;
+      const key = `verif_hub_removed_links_${normHub || 'global'}`;
+      const set = getHubLocalDeletedSet(normHub);
+      set.add(normTarget);
+      try {
+        localStorage.setItem(key, JSON.stringify(Array.from(set)));
+      } catch {}
+    }
+
+    function removeHubLocalDeletedTarget(hubUser, targetUsername) {
+      const normHub = String(hubUser || '').trim().toLowerCase();
+      const normTarget = String(targetUsername || '').trim().toLowerCase();
+      if (!normTarget) return;
+      const key = `verif_hub_removed_links_${normHub || 'global'}`;
+      const set = getHubLocalDeletedSet(normHub);
+      set.delete(normTarget);
+      try {
+        localStorage.setItem(key, JSON.stringify(Array.from(set)));
+      } catch {}
+    }
+
+    function getAccountUsername(link) {
+      const rawUser =
+        link?.verified_account_id ??
+        link?.verifiedAccountId ??
+        link?.app_user ??
+        link?.appUser ??
+        link?.username ??
+        link?.verified_label ??
+        link?.verifiedLabel ??
+        link?.label ??
+        '';
+      return String(rawUser).trim();
+    }
+
+    function deduplicateLinkedAccounts(rawLinks, hubUser = '') {
+      const removedSet = getHubLocalDeletedSet(hubUser);
+      const byAccount = new Map();
+
+      for (const item of (Array.isArray(rawLinks) ? rawLinks : [])) {
+        if (!item || typeof item !== 'object') continue;
+        const username = getAccountUsername(item);
+        const appNorm = normalizeAppName(item.app_name || item.appName || item.app || 'callandroid');
+        const normUser = username.toLowerCase();
+        if (!normUser) continue;
+        if (removedSet.has(normUser) || removedSet.has(`${appNorm}:${normUser}`)) continue;
+
+        const mapKey = `${appNorm}:${normUser}`;
+        if (!byAccount.has(mapKey)) {
+          byAccount.set(mapKey, {
+            ...item,
+            app_name: appNorm,
+            verified_account_id: username,
+            username
+          });
+        } else {
+          const existing = byAccount.get(mapKey);
+          byAccount.set(mapKey, {
+            ...existing,
+            ...item,
+            app_name: appNorm,
+            verified_account_id: existing.verified_account_id || username,
+            username: existing.username || username
+          });
+        }
+      }
+
+      return Array.from(byAccount.values());
+    }
+
+    async function removeLinkedAccountFromHubRecords(hubUser, targetAppUser, linkId = '') {
+      const cleanHub = String(hubUser || currentSession?.username || '').trim().toLowerCase();
+      const cleanApp = String(targetAppUser || '').trim().toLowerCase();
+      if (!cleanApp) return;
+
+      addHubLocalDeletedTarget(cleanHub, cleanApp);
+
+      let hubAccountId = currentSession?.accountId || '';
+      if (!hubAccountId && cleanHub) {
+        try {
+          const lookupRes = await api(`/accounts/by-username/${encodeURIComponent(cleanHub)}`);
+          hubAccountId = lookupRes.accountId || lookupRes.account?.accountId || lookupRes.account?.id || '';
+        } catch {}
+      }
+
+      if (hubAccountId) {
+        const candidates = [
+          linkId ? `/accounts/${encodeURIComponent(hubAccountId)}/links/${encodeURIComponent(linkId)}` : null,
+          `/accounts/${encodeURIComponent(hubAccountId)}/links/${encodeURIComponent(cleanApp)}`,
+          `/links/${encodeURIComponent(hubAccountId)}/${encodeURIComponent(cleanApp)}`
+        ].filter(Boolean);
+
+        for (const path of candidates) {
+          try {
+            await api(path, { method: 'DELETE' });
+          } catch {}
+        }
+
+        try {
+          await api('/unlink', {
+            method: 'POST',
+            body: JSON.stringify({
+              hubAccountId,
+              hubUser: cleanHub,
+              appUser: cleanApp,
+              verifiedAccountId: cleanApp
+            })
+          });
+        } catch {}
+      }
+    }
+
     async function loadLinks() {
       if (!currentSession?.accountId) return [];
+      const hubUsername = currentSession.username || '';
       try {
         const data = await api(`/accounts/${encodeURIComponent(currentSession.accountId)}/links`);
-        const links = data.links || [];
+        const rawLinks = data.links || [];
+        const links = deduplicateLinkedAccounts(rawLinks, hubUsername);
         const container = $('linksContainer');
 
         if (!links.length) {
@@ -389,22 +567,24 @@
           return links;
         }
 
-        container.innerHTML = `<div class="link-list">${links.map((l) => `
-          <div class="link-item">
-            <div>
-              <div class="link-app">${escapeHtml(l.app_name || 'App')}</div>
-              <div class="link-sub">${escapeHtml(l.verified_label || l.verified_account_id)}</div>
+        container.innerHTML = `<div class="link-list">${links.map((l) => {
+          const acctUsername = getAccountUsername(l);
+          return `
+            <div class="link-item">
+              <div>
+                <div class="link-app">${escapeHtml(formatAppDisplayName(l.app_name || 'callandroid'))}</div>
+                <div class="link-sub">Username: <strong>${escapeHtml(acctUsername)}</strong></div>
+              </div>
+              <span class="badge">Linked</span>
             </div>
-            <span class="badge">Linked</span>
-          </div>
-        `).join('')}</div>`;
+          `;
+        }).join('')}</div>`;
         return links;
       } catch {
         $('linksContainer').innerHTML = '<p class="empty">Unable to load linked accounts.</p>';
         return [];
       }
     }
-
 
     async function checkCredentialsMatch(hubUser, providedNumber) {
       const cleanUser = String(hubUser || '').trim().toLowerCase();
@@ -423,17 +603,12 @@
       try {
         const verifyRes = await api('/verify-code', {
           method: 'POST',
-          body: JSON.stringify({
-            username: cleanUser,
-            verificationNumber: cleanNum,
-          }),
+          body: JSON.stringify({ username: cleanUser, verificationNumber: cleanNum }),
         });
         if (typeof verifyRes.matched === 'boolean') return verifyRes.matched;
         if (typeof verifyRes.valid === 'boolean') return verifyRes.valid;
         if (typeof verifyRes.ok === 'boolean' && verifyRes.ok && !verifyRes.error) return true;
-      } catch {
-        // Fallback below
-      }
+      } catch {}
 
       try {
         const lookupRes = await api(`/accounts/by-username/${encodeURIComponent(cleanUser)}`);
@@ -450,44 +625,133 @@
       }
     }
 
+    async function linkAppAccount(targetHubUser, appUser, appName, label) {
+      const cleanHub = String(targetHubUser || currentSession?.username || '').trim().toLowerCase();
+      const cleanApp = String(appUser || '').trim().toLowerCase();
+      if (!cleanApp) return false;
+
+      removeHubLocalDeletedTarget(cleanHub, cleanApp);
+
+      let hubAccountId = currentSession?.accountId || '';
+      if (!hubAccountId && cleanHub) {
+        try {
+          const lookupRes = await api(`/accounts/by-username/${encodeURIComponent(cleanHub)}`);
+          hubAccountId = lookupRes.accountId || lookupRes.account?.accountId || lookupRes.account?.id || '';
+        } catch {}
+      }
+
+      if (hubAccountId) {
+        await api('/verify-and-link', {
+          method: 'POST',
+          body: JSON.stringify({
+            hubAccountId,
+            appName: appName || 'callandroid',
+            verifiedAccountId: cleanApp,
+            verifiedLabel: cleanApp,
+          }),
+        }).catch(() => {});
+      }
+      return true;
+    }
+
     async function handleIncomingSignal(sig) {
       const id = sig.ID ?? sig.id;
       if (id == null || activeIds.has(id)) return;
       activeIds.add(id);
 
       try {
+        const payload = parsePayload(sig.payload);
         const code = String(sig.code || '').trim();
         const hubUser = String(sig.hub_user || payload.hubUsername || payload.hubUser || '').trim().toLowerCase();
-        const appUser = String(sig.app_user || payload.appUser || '').trim().toLowerCase();
-        const appName = String(sig.app_name || 'chatandroid').trim().toLowerCase();
-        const payload = parsePayload(sig.payload);
+        const appUser = String(
+          sig.app_user ||
+          payload.appUser ||
+          payload.linkedAppUser ||
+          payload.deletedAppUser ||
+          payload.deletedUsername ||
+          ''
+        ).trim().toLowerCase();
+        const appName = normalizeAppName(sig.app_name || payload.appName || payload.app, sig.Direction || sig.direction || '');
+        const successLinkCode = appName === 'chatandroid' ? HUB_CODES.LEGACY_ACCOUNT_LINK_SUCCESS : HUB_CODES.ACCOUNT_LINK_SUCCESS;
+        const deletedNotifyCode = appName === 'chatandroid' ? HUB_CODES.LEGACY_ACCOUNT_DELETED : HUB_CODES.ACCOUNT_DELETED;
 
-        if (code === HUB_CODES.CREDENTIAL_CHECK) {
-          const providedNumber = String(
-            payload.verificationNumber || payload.verification_number || payload.code || ''
-          ).trim();
-          const matched = await checkCredentialsMatch(hubUser, providedNumber);
-          const responseCode = matched ? HUB_CODES.CREDENTIAL_APPROVED : HUB_CODES.CREDENTIAL_DENIED;
-
-          await sendHubToAndroid(responseCode, hubUser, appUser, appName, {
-            matched: matched,
-            responseCode: responseCode,
-            checkedCode: HUB_CODES.CREDENTIAL_CHECK,
-            appUser: appUser,
-            hubUser: hubUser,
-            refId: id,
-          });
-
-          if (matched && appUser && currentSession?.accountId && (!hubUser || hubUser === currentSession.username.toLowerCase())) {
-            await api('/verify-and-link', {
-              method: 'POST',
-              body: JSON.stringify({
-                hubAccountId: currentSession.accountId,
-                appName,
-                verifiedAccountId: appUser,
-                verifiedLabel: payload.name || payload.label || appUser,
-              }),
+        if (code === HUB_CODES.CALLANDROID_ACCOUNT_DELETED || code === HUB_CODES.LEGACY_ACCOUNT_DELETED || code === '728') {
+          const deletedAccountUsername = String(
+            payload.deletedAppUser ||
+            payload.deletedUsername ||
+            sig.app_user ||
+            payload.appUser ||
+            ''
+          ).trim().toLowerCase();
+          const linkId = String(payload.linkId || payload.link_id || '').trim();
+          await removeLinkedAccountFromHubRecords(hubUser, deletedAccountUsername, linkId);
+          if (deletedAccountUsername) {
+            await sendHubToApp('callandroid', HUB_CODES.ACCOUNT_DELETED, hubUser, deletedAccountUsername, {
+              deletedAppUser: deletedAccountUsername,
+              appName,
+              action: 'linked_app_account_deleted',
+              refId: id
             }).catch(() => {});
+            await sendHubToApp('chatandroid', HUB_CODES.LEGACY_ACCOUNT_DELETED, hubUser, deletedAccountUsername, {
+              deletedAppUser: deletedAccountUsername,
+              appName,
+              action: 'linked_app_account_deleted',
+              refId: id
+            }).catch(() => {});
+          }
+          await ackSignal(id);
+          if (currentSession) await loadLinks();
+          return;
+        }
+
+        if (code === HUB_CODES.CREDENTIAL_CHECK || code === HUB_CODES.LEGACY_CREDENTIAL_CHECK) {
+          const providedNumber = String(payload.verificationNumber || payload.verification_number || payload.code || '').trim();
+          const matched = await checkCredentialsMatch(hubUser, providedNumber);
+          const responseCode = matched ? HUB_CODES.CREDENTIALS_TRUE : HUB_CODES.CREDENTIALS_FALSE;
+
+          await sendHubToApp(appName, responseCode, hubUser, appUser, {
+            credentials: matched, matched, responseCode, checkedCode: code, appUser, hubUser, refId: id,
+          });
+          await ackSignal(id);
+          if (currentSession) await loadLinks();
+          return;
+        }
+
+        if (code === HUB_CODES.CREATION_TRUE) {
+          const isCreated = payload.creation !== false;
+          if (isCreated && appUser) {
+            await linkAppAccount(hubUser, appUser, appName, appUser);
+            await sendHubToApp(appName, successLinkCode, hubUser || currentSession?.username || '', appUser, {
+              linked: true, creation: true, appName, hubAccountId: currentSession?.accountId || '', refId: id,
+            });
+          }
+          await ackSignal(id);
+          if (currentSession) await loadLinks();
+          return;
+        }
+
+        if (code === HUB_CODES.CREATION_FALSE) {
+          await ackSignal(id);
+          if (currentSession) await loadLinks();
+          return;
+        }
+
+        if (code === HUB_CODES.ACCOUNT_CREATE_LINK || code === HUB_CODES.LEGACY_VERIFY_REQUEST || code === '201') {
+          const incomingCode = String(payload.verificationNumber || payload.code || '').trim();
+          let verified = payload.creation !== false && payload.accountCreated !== false;
+          if (verified && incomingCode && hubUser) {
+            verified = await checkCredentialsMatch(hubUser, incomingCode);
+          }
+
+          if (verified && appUser) {
+            await linkAppAccount(hubUser, appUser, appName, appUser);
+            await sendHubToApp(appName, successLinkCode, hubUser || currentSession?.username || '', appUser, {
+              linked: true, credentials: true, creation: true, appName, hubAccountId: currentSession?.accountId || '', refId: id,
+            });
+          } else {
+            await sendHubToApp(appName, HUB_CODES.CREDENTIALS_FALSE, hubUser || currentSession?.username || '', appUser, {
+              linked: false, credentials: false, creation: false, appName, refId: id,
+            });
           }
 
           await ackSignal(id);
@@ -495,72 +759,10 @@
           return;
         }
 
-        if (!currentSession) {
-          activeIds.delete(id);
-          return;
-        }
+        if (!currentSession) { activeIds.delete(id); return; }
+        if (hubUser && hubUser !== currentSession.username.toLowerCase()) return;
 
-        if (hubUser && hubUser !== currentSession.username.toLowerCase()) {
-          return;
-        }
-
-        if (code === '452' || code === HUB_CODES.VERIFY_REQUEST) {
-          const incomingCode = String(payload.verificationNumber || payload.code || '').trim();
-          let approved = false;
-
-          if (incomingCode && currentSession.verificationNumber) {
-            approved = String(currentSession.verificationNumber).trim() === incomingCode;
-          }
-
-          if (!approved && incomingCode) {
-            try {
-              const verifyRes = await api('/verify-code', {
-                method: 'POST',
-                body: JSON.stringify({
-                  username: currentSession.username,
-                  verificationNumber: incomingCode,
-                }),
-              });
-              approved = Boolean(verifyRes.matched);
-            } catch {
-              approved = false;
-            }
-          }
-
-          if (approved && appUser) {
-            await api('/verify-and-link', {
-              method: 'POST',
-              body: JSON.stringify({
-                hubAccountId: currentSession.accountId,
-                appName,
-                verifiedAccountId: appUser,
-                verifiedLabel: payload.label || appUser,
-              }),
-            }).catch(() => {});
-          }
-
-          if (code === '452') {
-            await sendSignal('hub_to_chatandroid', '903', currentSession.username, appUser, appName, {
-              approved,
-              hubAccountId: currentSession.accountId,
-              refId: id,
-            });
-          }
-
-          if (approved) {
-            await sendHubToAndroid(HUB_CODES.ACCOUNT_LINK_SUCCESS, currentSession.username, appUser, appName, {
-              approved: true,
-              hubAccountId: currentSession.accountId,
-              refId: id,
-            });
-          }
-
-          await ackSignal(id);
-          await loadLinks();
-        } else if (code === HUB_CODES.SUCCESS_REQUEST) {
-          await ackSignal(id);
-          await loadLinks();
-        } else if (code === '728' || code === HUB_CODES.ACCOUNT_DELETED) {
+        if (code === HUB_CODES.LEGACY_SUCCESS_REQUEST || code === '728') {
           await ackSignal(id);
           await loadLinks();
         }
@@ -571,14 +773,18 @@
 
     async function pollSignals() {
       try {
-        const data = await api('/signal/poll?direction=chatandroid_to_hub&app_name=chatandroid');
-        const signals = Array.isArray(data.signals) ? data.signals : [];
+        const [caData, legacyData] = await Promise.all([
+          api('/signal/poll?direction=callandroid_to_hub&app_name=callandroid').catch(() => ({ signals: [] })),
+          api('/signal/poll?direction=chatandroid_to_hub&app_name=chatandroid').catch(() => ({ signals: [] }))
+        ]);
+        const signals = [
+          ...(Array.isArray(caData.signals) ? caData.signals : []),
+          ...(Array.isArray(legacyData.signals) ? legacyData.signals : [])
+        ];
         for (const sig of signals) {
           await handleIncomingSignal(sig);
         }
-      } catch {
-        // Silent retry on next tick
-      }
+      } catch {}
     }
 
     function startBackgroundPolling() {
@@ -587,7 +793,6 @@
       pollTimer = setInterval(pollSignals, 2000);
     }
 
-    // Start Hub verifier polling on load so credential checks (code 469) are answered immediately
     startBackgroundPolling();
 
     function stopBackgroundPolling() {
@@ -619,7 +824,6 @@
       $('authPage').classList.remove('hidden');
     }
 
-    // Tab switching
     $('loginTab').addEventListener('click', () => {
       clearError();
       $('loginTab').classList.add('active');
@@ -636,28 +840,17 @@
       $('loginForm').classList.add('hidden');
     });
 
-    // Sign in
     $('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       clearError();
       $('loginBtn').disabled = true;
-
       try {
         const res = await api('/auth/login', {
           method: 'POST',
-          body: JSON.stringify({
-            username: $('loginUsername').value.trim(),
-            password: $('loginPassword').value,
-          }),
+          body: JSON.stringify({ username: $('loginUsername').value.trim(), password: $('loginPassword').value }),
         });
         if (!res.ok) throw new Error(res.error || 'Invalid username or password.');
-
-        openDashboard({
-          accountId: res.accountId,
-          username: res.username,
-          verificationNumber: res.verificationNumber,
-          sessionToken: res.sessionToken,
-        });
+        openDashboard({ accountId: res.accountId, username: res.username, verificationNumber: res.verificationNumber, sessionToken: res.sessionToken });
       } catch (err) {
         showError(err.message);
       } finally {
@@ -665,31 +858,18 @@
       }
     });
 
-    // Create account with auto-assigned random verification number
     $('registerForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       clearError();
       $('registerBtn').disabled = true;
-
       try {
         const assignedCode = generateVerificationNumber();
         const res = await api('/auth/register', {
           method: 'POST',
-          body: JSON.stringify({
-            name: $('regName').value.trim(),
-            username: $('regUsername').value.trim(),
-            password: $('regPassword').value,
-            verificationNumber: assignedCode,
-          }),
+          body: JSON.stringify({ name: $('regName').value.trim(), username: $('regUsername').value.trim(), password: $('regPassword').value, verificationNumber: assignedCode }),
         });
         if (!res.ok) throw new Error(res.error || 'Could not create account.');
-
-        openDashboard({
-          accountId: res.accountId,
-          username: res.username,
-          verificationNumber: res.verificationNumber || assignedCode,
-          sessionToken: null,
-        });
+        openDashboard({ accountId: res.accountId, username: res.username, verificationNumber: res.verificationNumber || assignedCode, sessionToken: null });
       } catch (err) {
         showError(err.message);
       } finally {
@@ -697,10 +877,8 @@
       }
     });
 
-    // Sign out
     $('signOutBtn').addEventListener('click', openAuth);
 
-    // Delete account + automatic 195 and 862 signals
     $('deleteAccountBtn').addEventListener('click', async () => {
       if (!currentSession) return;
       const confirmed = confirm('Delete your Verification Hub account? This cannot be undone.');
@@ -713,37 +891,30 @@
 
         if (links.length) {
           for (const link of links) {
-            await sendSignal(
-              'hub_to_chatandroid',
-              '195',
+            const targetApp = normalizeAppName(link.app_name || 'callandroid');
+            const notifyCode = targetApp === 'chatandroid' ? HUB_CODES.LEGACY_ACCOUNT_DELETED : HUB_CODES.ACCOUNT_DELETED;
+            await sendHubToApp(
+              targetApp,
+              notifyCode,
               currentSession.username,
-              link.verified_account_id,
-              link.app_name || 'chatandroid',
-              { deletedAccountId: currentSession.accountId }
-            ).catch(() => {});
-            await sendHubToAndroid(
-              HUB_CODES.ACCOUNT_DELETED,
-              currentSession.username,
-              link.verified_account_id,
-              link.app_name || 'chatandroid',
-              { deletedAccountId: currentSession.accountId, action: 'hub_account_deleted' }
+              getAccountUsername(link),
+              { deletedAccountId: currentSession.accountId, appName: targetApp, action: 'hub_account_deleted' }
             ).catch(() => {});
           }
         } else {
-          await sendSignal(
-            'hub_to_chatandroid',
-            '195',
-            currentSession.username,
-            '',
-            'chatandroid',
-            { deletedAccountId: currentSession.accountId }
-          ).catch(() => {});
-          await sendHubToAndroid(
+          await sendHubToApp(
+            'callandroid',
             HUB_CODES.ACCOUNT_DELETED,
             currentSession.username,
             '',
+            { deletedAccountId: currentSession.accountId, appName: 'callandroid', action: 'hub_account_deleted' }
+          ).catch(() => {});
+          await sendHubToApp(
             'chatandroid',
-            { deletedAccountId: currentSession.accountId, action: 'hub_account_deleted' }
+            HUB_CODES.LEGACY_ACCOUNT_DELETED,
+            currentSession.username,
+            '',
+            { deletedAccountId: currentSession.accountId, appName: 'chatandroid', action: 'hub_account_deleted' }
           ).catch(() => {});
         }
 
@@ -755,15 +926,10 @@
       }
     });
 
-    // Restore saved session on load
-    const saved = localStorage.getItem(SESSION_KEY);
-    if (saved) {
-      try {
-        openDashboard(JSON.parse(saved));
-      } catch {
-        localStorage.removeItem(SESSION_KEY);
-      }
-    }
+    localStorage.removeItem(SESSION_KEY);
+    currentSession = null;
+    $('dashboardPage').classList.add('hidden');
+    $('authPage').classList.remove('hidden');
   </script>
 </body>
 </html>
